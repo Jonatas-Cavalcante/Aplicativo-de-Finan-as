@@ -1,0 +1,73 @@
+import streamlit as st
+import pandas as pd
+from datetime import datetime
+
+# Configuração visual
+st.set_page_config(page_title="Gestão de Dinheiro", page_icon="💰")
+
+st.title("💰 Controle Financeiro com Metas")
+
+# --- SIDEBAR: CONFIGURAÇÕES GERAIS ---
+st.sidebar.header("Minha Renda e Metas")
+renda_mensal = st.sidebar.number_input("Renda deste mês (R$)", min_value=0.0, step=50.0)
+meta_reserva = st.sidebar.number_input("Meta de Reserva/Poupança (R$)", min_value=0.0, step=10.0)
+
+# Inicializar o histórico na memória do navegador
+if 'movimentacoes' not in st.session_state:
+    st.session_state.movimentacoes = pd.DataFrame(columns=["Tipo", "Descrição", "Valor", "Categoria"])
+
+# --- ÁREA DE LANÇAMENTO ---
+st.subheader("Registrar Novo Gasto")
+with st.form("form_gastos", clear_on_submit=True):
+    col1, col2 = st.columns(2)
+    with col1:
+        desc = st.text_input("Descrição")
+        valor = st.number_input("Valor (R$)", min_value=0.0, step=0.01)
+    with col2:
+        tipo = st.selectbox("Tipo de Gasto", ["Fixo", "Variável"])
+        categoria = st.selectbox("Categoria", ["Moradia", "Transporte", "Alimentação", "Saúde", "Lazer", "Outros"])
+    
+    botao_salvar = st.form_submit_button("Lançar Gasto")
+
+if botao_salvar:
+    if desc and valor > 0:
+        nova_linha = {"Tipo": tipo, "Descrição": desc, "Valor": valor, "Categoria": categoria}
+        st.session_state.movimentacoes = pd.concat([st.session_state.movimentacoes, pd.DataFrame([nova_linha])], ignore_index=True)
+        st.success("Registrado!")
+    else:
+        st.error("Preencha os campos corretamente.")
+
+# --- CÁLCULOS ---
+df = st.session_state.movimentacoes
+total_fixo = df[df["Tipo"] == "Fixo"]["Valor"].sum()
+total_variavel = df[df["Tipo"] == "Variável"]["Valor"].sum()
+total_gastos = total_fixo + total_variavel
+sobra_real = renda_mensal - total_gastos
+
+# --- DASHBOARD ---
+st.divider()
+c1, c2, c3 = st.columns(3)
+c1.metric("Gastos Fixos", f"R$ {total_fixo:.2f}")
+c2.metric("Gastos Variáveis", f"R$ {total_variavel:.2f}")
+c3.metric("O que sobrou", f"R$ {sobra_real:.2f}")
+
+# --- BARRA DE META DE RESERVA ---
+if meta_reserva > 0:
+    st.subheader("Progresso da Meta de Reserva")
+    progresso = min(max(sobra_real / meta_reserva, 0.0), 1.0)
+    st.progress(progresso)
+    if sobra_real >= meta_reserva:
+        st.balloons()
+        st.success(f"Parabéns! Você atingiu sua meta de guardar R$ {meta_reserva:.2f}!")
+    else:
+        st.warning(f"Faltam R$ {meta_reserva - sobra_real:.2f} para atingir sua meta.")
+
+# --- TABELA DE GASTOS ---
+st.subheader("📋 Detalhamento")
+if not df.empty:
+    st.dataframe(df, use_container_width=True)
+    if st.button("Limpar Dados"):
+        st.session_state.movimentacoes = pd.DataFrame(columns=["Tipo", "Descrição", "Valor", "Categoria"])
+        st.rerun()
+else:
+    st.info("Nenhum gasto registrado.")
